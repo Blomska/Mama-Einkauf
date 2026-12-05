@@ -50,7 +50,10 @@ const FIREBASE_BASE = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}`;
 
 const STORE_LABELS = { both: 'Beide / Egal', marktkauf: 'Marktkauf', aldi: 'Aldi' };
 const CHECK_ANIMATION_MS = 600;
-const FAVORITES_LIMIT = 12;
+/** So viele „Oft gekauft“-Chips sind sichtbar, bevor „Mehr anzeigen“ kommt. */
+const FAVORITES_LIMIT = 8;
+/** Höchstens so viele Chips, auch wenn „Mehr anzeigen“ aufgeklappt ist. */
+const FAVORITES_MAX = 20;
 const STARTER_FAVORITES = ['Milch', 'Brot', 'Eier', 'Butter', 'Bananen', 'Äpfel', 'Käse', 'Joghurt', 'Kaffee', 'Tomaten'];
 
 const LS = {
@@ -712,8 +715,7 @@ function getFavorites() {
   const visible = list.filter((f) => !openNames.has(f.key));
   // Angebote nach vorne, sonst Reihenfolge beibehalten (stabile Sortierung)
   visible.sort((a, b) => Number(Boolean(b.offer)) - Number(Boolean(a.offer)));
-  const pinnedCount = visible.filter((f) => f.pinned || f.offer).length;
-  return visible.slice(0, Math.max(FAVORITES_LIMIT, pinnedCount));
+  return visible.slice(0, FAVORITES_MAX);
 }
 
 /** Kandidaten für den Angebots-Dialog: Favoriten, offene Artikel, bestehende Angebote. */
@@ -911,9 +913,18 @@ function render() {
   updateDocumentTitle(open.length);
 }
 
+let favoritesExpanded = false;
+
 function renderFavorites() {
-  const favs = getFavorites();
-  els.favoritesWrap.hidden = favs.length === 0;
+  const all = getFavorites();
+  const hiddenCount = Math.max(0, all.length - FAVORITES_LIMIT);
+  const favs = favoritesExpanded ? all : all.slice(0, FAVORITES_LIMIT);
+  els.favoritesWrap.hidden = all.length === 0;
+  const toggle = hiddenCount
+    ? `<button type="button" class="chip chip--more" data-fav-toggle aria-expanded="${favoritesExpanded}">
+        ${favoritesExpanded ? 'Weniger anzeigen' : `Mehr anzeigen (${hiddenCount})`}
+      </button>`
+    : '';
   els.favorites.innerHTML = favs.map((f) => {
     const classes = ['chip', 'chip--fav'];
     if (f.pinned) classes.push('chip--pinned');
@@ -926,7 +937,7 @@ function renderFavorites() {
       <span>${escapeHtml(f.name)}</span>
       ${f.offer ? `<span class="chip__offer" aria-hidden="true">🏷️ ${escapeHtml(offerLabel(f.offer))}</span>` : ''}
     </button>`;
-  }).join('');
+  }).join('') + toggle;
 }
 
 function updateDocumentTitle(openCount) {
@@ -3062,6 +3073,11 @@ function bindEvents() {
 
   // Favoriten
   els.favorites.addEventListener('click', (e) => {
+    if (e.target.closest('[data-fav-toggle]')) {
+      favoritesExpanded = !favoritesExpanded;
+      renderFavorites();
+      return;
+    }
     const chip = e.target.closest('[data-fav]');
     if (chip) addFromText(chip.dataset.fav);
   });
